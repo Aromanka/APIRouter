@@ -1,0 +1,9 @@
+class Rejected(Exception):
+    def __init__(self, status, code):
+        self.status = status
+        self.code = code
+        super().__init__(code)
+
+
+class AdminError(Exception):
+    """Messages contain no user-supplied values."""

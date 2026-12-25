@@ -222,3 +222,19 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 .plan
+.env*
+!.env.example
+*.db
+*.db-*
+*.sqlite*
+*.key
+*.lock
+*.yaml
+!*.example.yaml
+/data/
+/secrets/
+/.local/
+/.tmp*/
+keys*.txt
+*.zip
+config/.reload*

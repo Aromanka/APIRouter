@@ -1,6 +1,6 @@
 # 09 · Linux 单机部署与恢复
 
-本章是实施后的运维手册。示例以阿里云轻量 Linux、可用域名、Nginx、systemd、Conda 和已有出站代理为前提。仓库当前不含可部署程序。用实际域名、证书、环境路径和代理端口替换示例。不要将生产密钥填入示例文件。
+首次测试请先看 [第二阶段操作步骤](12_stage2.md)。示例以阿里云轻量 Linux、可用域名、Nginx、systemd、Conda 和已有出站代理为前提。模板位于 deploy/。用实际域名、证书、环境路径和代理端口替换示例。不要将生产密钥填入示例文件。
 
 ## 网络和目录
 
@@ -39,7 +39,7 @@ command -v apirouter
 export APIROUTER_CONFIG_DIR=/opt/apirouter/config
 ```
 
-记录实际 CLI 绝对路径。安装[配置示例](08_configuration.md)并生成主密钥。检查其权限、SQLite 运行库版本、代理监听地址和磁盘余量。运行 `apirouter config show` 核对脱敏结果。管理员执行写操作时使用相同配置路径和服务身份，避免产生权限不一致的文件。
+记录实际 CLI 绝对路径。安装[配置示例](08_configuration.md)，首次运行 `apirouter init` 初始化主密钥、用户文件及数据库。检查其权限、SQLite 运行库版本、代理监听地址和磁盘余量。运行 `apirouter config show` 核对脱敏结果。管理员执行写操作时使用相同配置路径和服务身份，避免产生权限不一致的文件。
 
 ## systemd 单元
 

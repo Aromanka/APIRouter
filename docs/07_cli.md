@@ -1,6 +1,6 @@
 # 07 · 管理员 CLI
 
-命令由 Typer 注册，Rich 显示表格。Linux 管理员在服务使用的 Conda 环境与配置目录运行。读取[配置文件](08_configuration.md)需要相应权限，无管理员 HTTP 登录。以下为目标接口，当前仓库尚未提供可执行命令。
+命令由 Typer 注册，Rich 显示表格。Linux 管理员在服务使用的 Conda 环境与配置目录运行。读取[配置文件](08_configuration.md)需要相应权限，无管理员 HTTP 登录。使用 `apirouter --help` 查看命令。首次安装先配置 config.yaml 并执行 `apirouter init`。
 
 ## 从第一把 Key 到团队首个请求
 
@@ -26,9 +26,9 @@ apirouter status
 | `keys disable <ID>` / `keys enable <ID>` | 暂停或启用调度，不抹掉健康阻断 |
 | `keys archive <ID>` | 移入废弃池，保留历史和 ID。普通 enable 不解除归档 |
 | `keys recover <ID>` | 核实问题已解决后解除可恢复的隔离、额度或局部阻断，回到待验证状态。失效凭据需另加新 Key |
-| `keys update <ID>` | 交互补录归属、官方标识及到期信息，不能把既有资源迁移到另一账户 |
+| `keys update <ID>` | 用 `--account`、`--project`、`--key-ref`、`--expires-at` 补录归属、官方标识及到期信息，不能把既有资源迁移到另一账户 |
 | `accounts list` / `accounts show <ID>` | 区分人工观察值、官方用量、费用和最近同步时间 |
-| `accounts create <NAME>` / `accounts update <ID>` | 交互管理组织、项目、额度批次、已核实的阻断恢复及可选 Admin Key。秘密字段隐藏输入 |
+| `accounts create <NAME>` / `accounts update <ID>` | 用 `--organization`、`--project`、`--grant` 和 `--amount`（USD）补录信息。`--admin-key` 隐藏输入，`--remove-admin` 取消对账。`--recover` 解除账户阻断，指定项目时只解除该项目阻断 |
 | `accounts sync [--account ID] [--date YYYY-MM-DD]` | 默认同步前一 UTC 日。无管理权限的账户跳过，返回分账户结果 |
 | `users create <NAME>` / `users list` / `users show <NAME>` | 新用户生成唯一 ID，查询显示名称、说明、状态和 Token 数量 |
 | `users enable <NAME>` / `users disable <NAME>` | 修改 YAML 并通知服务重载。禁用后拒绝该用户的所有新请求 |

@@ -2,7 +2,29 @@
 
 私有团队的 OpenAI API 网关。团队成员用各自的 Bearer Token 调用同一个域名，管理员在 Linux 服务器上管理上游 Key。客户端可用 OpenAI SDK 或 curl。
 
-> **当前阶段为设计定稿。** 仓库尚未实现网关、CLI 或部署脚本。下列文档约定首版行为，命令与配置供实施和验收使用。已有的 [test_openai_key.py](test_openai_key.py) 只测试官方模型列表的访问权限，会发起真实网络请求。
+**0.1.0 已完成本地开发和离线联调，待服务器验收。** 本地真实模型列表请求超时，100 并发压测延迟仍高于目标。上传包、实测数据、首次安装和代理验证见 [第二阶段测试手册](docs/12_stage2.md)。
+
+## Windows 本地开发
+
+在仓库根目录使用 PowerShell。下列命令不会请求官方接口。首次初始化使用独立的 .local 目录，保留已有配置。
+
+```powershell
+$python = 'E:\code\Env\envs\ml_env\python.exe'
+& $python -m pip install -r requirements-dev.txt
+& $python -m pytest -q
+$env:PYTHONPATH = (Resolve-Path src).Path
+$env:APIROUTER_CONFIG_DIR = (New-Item -ItemType Directory -Force .local/config).FullName
+if (!(Test-Path .local/config/config.yaml)) {
+    Copy-Item config/local.example.yaml .local/config/config.yaml
+}
+if (!(Test-Path .local/data/apirouter.db)) { & $python -m apirouter init }
+& $python -m apirouter status --json
+& $python -m apirouter serve
+```
+
+本地示例关闭代理和后台对账，空池也能启动。启用实际业务前先核对网络设置，再按 [管理命令](docs/07_cli.md) 添加 Key 和用户。服务不自动读取 .env。单独指定 `python -m pytest -m live --run-live` 才会用仓库 .env 中的 OPENAI_API_KEY 做一次直连模型列表检查。根目录的手工脚本另读系统环境变量。
+
+用 `python build_release.py` 重建 `dist/APIRouter-stage2.zip`。服务器使用 `config/config.example.yaml`，默认启用代理。不要上传整个工作目录。
 
 ## 一次请求如何处理
 

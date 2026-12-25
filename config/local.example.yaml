@@ -1,0 +1,7 @@
+# Local-only, relative paths resolve from this file's directory.
+proxy:
+  enabled: false
+sync:
+  enabled: false
+backup:
+  enabled: false

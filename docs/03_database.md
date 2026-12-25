@@ -17,7 +17,7 @@ erDiagram
 
 ## 初始结构
 
-下列 SQL 是计划中的 `001_initial.sql`。时间统一为 UTC Unix 秒，延迟用毫秒，金额用带币种的十进制字符串，读取时按十进制处理。布尔值为 0 或 1。凭据密文为 BLOB，指纹为本地不可逆摘要。所有外部值用绑定参数传递。
+初始迁移位于 [001_initial.sql](../src/apirouter/db/migrations/001_initial.sql)。时间统一为 UTC Unix 秒，延迟用毫秒，金额用带币种的十进制字符串，读取时按十进制处理。布尔值为 0 或 1。凭据密文为 BLOB，指纹为本地不可逆摘要。所有外部值用绑定参数传递。
 
 ```sql
 PRAGMA foreign_keys = ON;

@@ -1,0 +1,37 @@
+server:
+  host: 127.0.0.1
+  port: 8000
+  shutdown_grace_seconds: 60
+  max_body_bytes: 67108864
+database:
+  path: /opt/apirouter/data/apirouter.db
+security:
+  master_key_file: /opt/apirouter/secrets/master.key
+proxy:
+  enabled: true
+  url: http://127.0.0.1:7890
+routing:
+  strategy: sequential
+http:
+  timeout:
+    connect: 15
+    read: 600
+    write: 120
+    pool: 30
+  max_connections: 150
+  max_keepalive_connections: 30
+  keepalive_expiry: 30
+sync:
+  enabled: true
+  interval_hours: 24
+storage:
+  request_retention_hours: 24
+  cleanup_interval_minutes: 10
+  daily_summary_retention_days: 365
+backup:
+  enabled: true
+  directory: /opt/apirouter/data/backups
+  interval_hours: 24
+  retention_count: 3
+logging:
+  level: INFO

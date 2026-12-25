@@ -1,0 +1,24 @@
+[Unit]
+Description=APIRouter private API gateway
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=apirouter
+Group=apirouter
+WorkingDirectory=/opt/apirouter/app
+Environment=APIROUTER_CONFIG_DIR=/opt/apirouter/config
+Environment=PYTHONUNBUFFERED=1
+RuntimeDirectory=apirouter
+RuntimeDirectoryMode=0700
+UMask=0077
+ExecStart=/opt/conda/envs/apirouter/bin/apirouter serve
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=75
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
