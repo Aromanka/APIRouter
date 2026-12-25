@@ -74,6 +74,9 @@ def classify(status, error, headers, ctx, now):
             429, "rate_limit_exceeded", "cooldown", scope, now + (60 if delay is None else delay)
         )
     if status == 403:
+        # A regional refusal does not establish a problem with this credential.
+        if "unsupported_country_region_territory" in (code, error.get("type")):
+            return Decision(403, "unsupported_country_region_territory")
         if (
             code in ("model_not_allowed", "model_access_denied", "model_permission_denied")
             and ctx.model

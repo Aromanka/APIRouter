@@ -32,6 +32,23 @@ async def test_auth_and_reload(gateway):
     assert not g.calls
 
 
+async def test_regional_refusal_is_not_a_key_failure(gateway):
+    g = gateway
+    code = "unsupported_country_region_territory"
+    g.respond = lambda req: httpx.Response(
+        403, json={"error": {"code": code, "message": g.keys[0]}}
+    )
+    r = await g.client.get("/v1/models")
+    assert r.status_code == 403 and r.json()["error"]["code"] == code
+    assert len(g.calls) == 1 and g.keys[0] not in r.text
+    selected = keys.list_keys(g.db, 1)[0]
+    assert selected["last_error_code"] == code
+    assert selected["health_status"] == "unknown" and not selected["verified"]
+    g.respond = lambda req: httpx.Response(200, json={"data": []})
+    assert (await g.client.get("/v1/models")).status_code == 200
+    assert g.calls[-1].headers["authorization"] == "Bearer " + g.keys[0]
+
+
 async def test_key_order_and_redaction(gateway, caplog):
     g = gateway
     for _ in range(2):

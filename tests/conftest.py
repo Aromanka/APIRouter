@@ -14,6 +14,10 @@ from apirouter.services.users import issue, read_users, update_user
 
 def pytest_addoption(parser):
     parser.addoption("--run-live", action="store_true")
+    parser.addoption(
+        "--live-key-stdin", action="store_true", help="Read the live test key from a pipe"
+    )
+    parser.addoption("--live-proxy-config", help="Use only the proxy from this config directory")
 
 
 @pytest.fixture(autouse=True)

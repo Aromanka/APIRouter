@@ -2,9 +2,11 @@
 
 import asyncio
 import json
+import math
 import platform
 import sqlite3
 import time
+from collections import defaultdict
 from uuid import uuid4
 
 import httpx
@@ -12,6 +14,36 @@ import pytest
 
 from apirouter.main import create_app
 from apirouter.services import keys, usage, users
+
+
+def p95_ms(values):
+    ordered = sorted(values)
+    return round(ordered[math.ceil(0.95 * len(ordered)) - 1] * 1000, 2)
+
+
+def measure_worker(app):
+    """Measure queueing, synchronous work and event-loop resumption without logging arguments."""
+    timings = defaultdict(list)
+    submit = app.state.sql
+
+    async def measured(operation, *args):
+        submitted = time.perf_counter()
+
+        def invoke():
+            begin = time.perf_counter()
+            result = operation(*args)
+            return result, begin, time.perf_counter()
+
+        result, begin, end = await submit(invoke)
+        resumed = time.perf_counter()
+        name = operation.__name__
+        timings[name + "_queue"].append(begin - submitted)
+        timings[name + "_work"].append(end - begin)
+        timings[name + "_resume"].append(resumed - end)
+        return result
+
+    app.state.sql = measured
+    return timings
 
 
 @pytest.mark.parametrize("rate", [None, 50])
@@ -61,6 +93,7 @@ async def test_concurrency(setup, rate):
                 durations.append((elapsed, elapsed - waits[key]))
 
         await http.get("/v1/models", headers={**g.auth(0), "Idempotency-Key": "warmup"})
+        timings = measure_worker(app)
         start = time.perf_counter()
         await asyncio.gather(*(run(i, token) for i, token in enumerate(tokens)))
         elapsed = time.perf_counter() - start
@@ -74,8 +107,9 @@ async def test_concurrency(setup, rate):
                 "max_concurrency": 100,
                 "target_rps": rate,
                 "rps": round(400 / elapsed, 1),
-                "p95_ms": round(sorted(x[0] for x in durations)[379] * 1000, 1),
-                "p95_minus_mock_ms": round(sorted(x[1] for x in durations)[379] * 1000, 1),
+                "p95_ms": p95_ms(x[0] for x in durations),
+                "p95_minus_mock_ms": p95_ms(x[1] for x in durations),
+                "worker_p95_ms": {name: p95_ms(values) for name, values in timings.items()},
             }
         )
     )

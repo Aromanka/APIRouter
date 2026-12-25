@@ -10,9 +10,11 @@ FILES = (
     "requirements-dev.txt",
     "pyproject.toml",
     ".gitignore",
+    ".gitattributes",
     "build_release.py",
     "test_openai_key.py",
     "deploy/apirouter.service",
+    "deploy/stage2.sh",
     "deploy/nginx.conf",
     "config/config.example.yaml",
     "config/users.example.yaml",
@@ -25,6 +27,7 @@ PATTERNS = (
     "tests/test_*.py",
     "tests/conftest.py",
     "tests/bench_local.py",
+    "tests/bench_sse.py",
 )
 
 

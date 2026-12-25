@@ -2,11 +2,82 @@
 
 当前版本 0.1.0 用于单机联调。上传 `dist/APIRouter-stage2.zip` 即可。压缩包包含源码、迁移、配置样例、systemd、Nginx、测试及说明。生产凭据由服务器单独录入。保留原有代理、域名和证书，先在回环地址验收。
 
+## 服务器实测和当前状态
+
+在 Ubuntu 22.04 x86_64 上使用现有 Conda 解释器创建独立 venv，运行 Python 3.11.15、SQLite 3.53.2。2 核、1608 MiB 内存、2 GiB 交换空间，40 GiB 系统盘剩余约 8 GiB。重启后可用内存约 694 MiB。此前 Conda 创建环境停在索引阶段，未确认 SSH 中断的根因。本次安装和压测均用 systemd 限制内存。
+
+- 服务器默认测试 61 项通过，1 项真实调用跳过。Ruff、pip check、在线备份、用户配置热重载及临时服务停启通过。
+- `/health/live` 和 `/health/ready` 均为 200，匿名 `/v1/models` 返回 401。测试实例未导入真实 Key，未签发生产 Token。空池通过健康检查只表示服务和本地依赖可用。
+- 两次独立获准的模型列表 GET 均经宿主机代理返回 HTTP 403。第二次诊断识别到 `unsupported_country_region_territory`。未发起推理，没有保存真实 Key 和上游错误原文。地区拒绝无法证明 Key 有效或失效。请先核对 [官方支持地区](https://help.openai.com/en/articles/7947663-chatgpt-and-openai-api-supported-countries-and-territories)，再决定是否开展后续真实验证。
+
+短请求使用下文的进程内模拟方法，100 名用户、100 把模拟 Key，每组 400 次成功、400 次上游发送，不含一次预热。测试结果不代表公网、Nginx 或真实代理延迟。
+
+| 服务器场景 | 实测 RPS | 端到端 P95 | 扣除模拟等待 P95 |
+|---|---:|---:|---:|
+| 以 50 RPS 调度 | 50.0 | 26.0 ms | 5.3 ms |
+| 100 并发持续发送 | 286.1 | 393.3 ms | 372.7 ms |
+
+正常负载的延迟达到目标。满并发时仍超过 50 ms，尚不满足全部发布条件。增加分项计时后复测，100 并发吞吐 295.2 RPS，附加延迟 P95 为 336.58 ms。选钥和收尾共用一个数据库工作线程，进入两项操作前的排队时间 P95 分别为 228.09 ms 和 224.14 ms，实际执行 P95 分别为 2.68 ms 和 3.86 ms。各分位数不能直接相加。保持 50 RPS 时，对应排队时间 P95 降至 0.54 ms 和 0.28 ms，附加延迟 P95 为 6.27 ms。下一轮可比较独立读写线程的效果，同时验证在途请求与管理操作的状态一致性。
+
+### 已建测试环境的管理
+
+在服务器仓库根目录执行 `bash deploy/stage2.sh status` 查看状态。用 `bash deploy/stage2.sh stop` 停止测试实例。主机重启后或手动停止后，用 `bash deploy/stage2.sh start` 重新启动。该脚本仅管理名为 `apirouter-stage2` 的临时 systemd 服务，不启用开机自启，不修改主机的 Nginx。测试服务只允许回环网络，内存上限 256 MiB，单次上传上限 8 MiB。服务使用受限的 root 进程，生产部署仍按 [09 部署](09_deployment.md) 使用独立账户。
+
+```bash
+export STAGE="$HOME/.local/share/apirouter-stage2"
+export APIROUTER_CONFIG_DIR="$STAGE/config"
+"$STAGE/venv/bin/apirouter" status --json
+"$STAGE/venv/bin/python" -m pytest -q
+```
+
+测试日志位于 `$STAGE/logs`，运行库在 `$STAGE/data`，主密钥独立保存在 `$STAGE/secrets`。不要将这些目录纳入源码归档。
+
+### Nginx 流式测试
+
+Linux 需安装 Nginx 与 OpenSSL。用 `"$STAGE/venv/bin/python" -m pytest -qs tests/bench_sse.py` 单独执行。设置 `SSE_SECONDS=2` 可先做短测。测试从仓库模板生成仅在本机临时端口监听的独立 Nginx，用临时证书验证 TLS，经网关连接模拟上游。首个事件到达全部 100 个客户端后开始计时。每条流校验事件顺序、结束标记和数据库成功记录。
+
+服务器实测通过。100 条流均在 1.093 秒内收到首个事件，随后同时维持 600 秒，100 次请求全部成功，上游实际接收 100 次，结束后模拟上游活跃流为 0。测试总耗时 603.25 秒。临时 Nginx 拒绝了健康路径请求（404），匿名业务请求返回 401。主机已有的 Nginx 实例没有参与测试。
+
 ## 本地验证记录
 
-Windows，Python 3.10.20，SQLite 3.53.4。使用指定的 ml_env 解释器，默认 pytest 运行 51 项离线测试，另跳过 1 项真实调用。已测试 SDK Chat Completions、11 个接口的模拟转发、一次发送、代理不可用、Token 轮换、续聊归属、热加载、连接取消、备份恢复及模拟官方报表。两个本地 Uvicorn 进程内实例通过真实 TCP 连接检查了 SSE 首段和客户端取消。
+Windows，Python 3.10.20，SQLite 3.53.4。使用指定的 ml_env 解释器，默认 pytest 运行 61 项离线测试，另跳过 1 项真实调用。已测试 SDK Chat Completions、11 个接口的模拟转发、一次发送、代理不可用、Token 轮换、续聊归属、热加载、连接取消、备份恢复及模拟官方报表。两个本地 Uvicorn 进程内实例通过真实 TCP 连接检查了 SSE 首段和客户端取消。
 
 获准的单次官方 `GET /v1/models` 在 Windows 本地直连时约 15 秒后得到网关 504。没有收到官方鉴权结果，未重试、未发起推理。测试通过临时实例在内存中读取本地 .env。生产服务只用 SQLite 中的凭据，显式配置出站代理。服务器测试不要复制本地 .env，也不要用直连测试脚本代替下述代理检查。
+
+### 低内存服务器的隔离联调
+
+先看 `free -h`、`df -h .` 和现有服务资源占用。若可用内存只有数百 MiB，优先复用已经安装且 SQLite 满足要求的 Python，通过 venv 隔离依赖，避免在小机器上同时解析 Conda 的全量包索引。以下命令用于临时测试，不会启动公网服务。将 BASE_PY 替换为实际的解释器路径。
+
+```bash
+umask 077
+export STAGE="$HOME/.local/share/apirouter-stage2"
+export APIROUTER_CONFIG_DIR="$STAGE/config"
+mkdir -p "$APIROUTER_CONFIG_DIR"
+BASE_PY="$HOME/miniconda3/envs/ml_env/bin/python"
+"$BASE_PY" -c 'import sqlite3,sys; print(sys.version, sqlite3.sqlite_version)'
+"$BASE_PY" -m venv "$STAGE/venv"
+PY="$STAGE/venv/bin/python"
+"$PY" -m pip install --no-cache-dir --only-binary=:all: -r requirements-dev.txt
+"$PY" -m pip install --no-cache-dir --no-deps -e .
+"$PY" -m pytest -q
+```
+
+测试目录中单独创建 config.yaml，数据库、主密钥及备份用默认相对位置。按本机实际端口调整代理，避免覆盖已有配置。
+
+```yaml
+server:
+  port: 18000
+  max_body_bytes: 8388608
+proxy:
+  enabled: true
+  url: http://127.0.0.1:7890
+sync:
+  enabled: false
+backup:
+  enabled: false
+```
+
+在仓库根目录用 `PYTHONPATH=src "$PY" -m apirouter init` 首次初始化，再用 `PYTHONPATH=src "$PY" -m apirouter serve` 启动。只监听 127.0.0.1。通过 SSH 标准输入进行单次内存连通性检查时，远端测试参数为 `-m pytest -q -s tests/test_live.py -m live --run-live --live-key-stdin --live-proxy-config "$APIROUTER_CONFIG_DIR" --tb=no`。仅在获得真实调用授权后使用。该模式只接受已启用、无认证的回环代理和非终端输入。临时实例只继承代理设置，真实 Key 不写到数据库，测试只允许一次官方模型列表 GET。保持 SSH 主机身份校验，不要把 Key 写入命令、仓库、日志或环境配置。
 
 ### 离线性能抽测
 
@@ -17,7 +88,7 @@ Windows，Python 3.10.20，SQLite 3.53.4。使用指定的 ml_env 解释器，�
 | 以 50 RPS 调度 | 50.0 | 59.6 ms | 27.5 ms |
 | 100 并发持续发送 | 179.0 | 614.7 ms | 603.3 ms |
 
-满并发延迟超过 50 ms 目标。服务器须复测磁盘写延迟、SQLite 写事务等待、线程调度及 Nginx 入口。当前保留逐请求事务，不降低同步写入强度。100 条 SSE 持续 10 分钟、长时间内存与连接回收、真实管理报表、真实推理、TLS 和公网隔离尚待验收。完整门槛见 [10 测试](10_testing.md)。
+满并发延迟超过 50 ms 目标。当前保留逐请求事务，不降低同步写入强度。长期稳定性、真实管理报表、真实推理、生产证书和公网隔离尚待验收。完整门槛见 [10 测试](10_testing.md)。
 
 ## 首次部署
 
