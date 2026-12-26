@@ -152,3 +152,24 @@ unset ROUTER_TOKEN
 - 401 或 403 检查下游 Token、到期时间、用户状态。502 检查代理监听及 Key 健康状态。503 检查候选、主密钥、数据库、续聊归属。504 检查代理到官方的连接与超时。超时不代表 Key 已失效。
 - 用 Ctrl+C 停止前台实例，确认 `router db backup` 可产生干净快照。核对 `deploy/apirouter.service` 中的路径，再按 [09 部署](09_deployment.md) 启用 systemd。避免同时运行两个实例。
 - 替换 `deploy/nginx.conf` 的域名与证书路径。验证公网健康路径不可达、业务路径需要鉴权，测试 SSE 和中断。确认费用授权后再做真实推理。上线前完成其余验收。
+
+## 2026-12-26 Mihomo 出站故障修复
+
+### 故障与定位
+
+服务器的 Mihomo 正常监听 `127.0.0.1:7890`。通过该代理请求 `www.example.com` 和 `api.openai.com/v1/models` 都得到 `CONNECT=200 upstream=000`，TLS 握手期间连接被关闭。APIRouter live 测试只打印 `Gateway HTTP 502`。Mihomo 日志显示两条请求都由 `LILISI` 出站处理，建立会话时遇到 `dns resolve failed: couldn't find ip`。
+
+现有节点域名能通过服务器的 DNS 解析。Mihomo 配置的两个节点解析服务中，一个返回空答案，另一个超时。在隔离的 Mihomo 实例中换用能解析节点地址的 DNS 后，原节点的 TCP 端口仍拒绝连接。使用同样的隔离环境测试了服务器已有的备用订阅，选出一个能访问 OpenAI 模型列表接口的节点。
+
+### 服务器配置改动
+
+- 在 `/root/clashctl/data/mixin.yaml` 的 `proxies.append` 中加入验证过的备用节点，命名为 `APIRouter-OpenAI`。
+- 在 `rules.prepend` 首位加入 `DOMAIN,api.openai.com,APIRouter-OpenAI`，使模型列表请求优先命中该规则。
+- 将 `dns.proxy-server-nameserver` 设为 `223.5.5.5` 和 `119.29.29.29`，用于解析 Mihomo 的出站节点地址。
+- 通过 clashctl 合并并校验运行配置，随后重启 Mihomo。改动前的 `mixin.yaml` 和 `runtime.yaml` 保存在服务器的 `/root/clashctl/archives/apirouter-openai-qmrdat31/`。需要回滚时，先备份当前配置并核对后续改动，再恢复这两个文件并重启 `mihomo.service`。
+
+### 修复后验收
+
+- 通过正式监听端口 `127.0.0.1:7890` 发起一次无凭据的模型列表请求，得到 `CONNECT=200 upstream=401`。
+- 在服务器重跑 `tests/test_live.py`，使用故意无效的测试 Key，观察到 `Official HTTP 401` 和 `Category invalid_api_key`。测试仍以 `Gateway HTTP 502` 结束，这是网关对上游认证失败的映射。官方状态行证明这次请求已到达上游并收到响应。
+- 真实 Key 验收待执行。按本页的 live 测试步骤重跑，看到 `Official HTTP 200` 和 `GET /v1/models HTTP 200` 即表示通过。
