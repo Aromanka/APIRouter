@@ -1,5 +1,7 @@
 # APIRouter
 
+**[强制 Git 同步规则](AGENTS.md)**　一次只在一端开发。开发端提交并推送，另一端用 `git pull --ff-only origin main` 拉取。禁止直接复制或覆盖两端的代码文件。
+
 私有团队的 OpenAI API 网关。团队成员用各自的 Bearer Token 调用同一个域名，管理员在 Linux 服务器上管理上游 Key。客户端可用 OpenAI SDK 或 curl。
 
 **0.1.0 已在 Linux 隔离测试环境运行。** 本地与服务器各通过 61 项离线测试。官方模型列表请求返回地区限制 403，满并发附加延迟仍高于目标。测试实例只监听 127.0.0.1，未开放公网服务。详见 [第二阶段测试手册](docs/12_stage2.md)。
@@ -24,7 +26,7 @@ if (!(Test-Path .local/data/apirouter.db)) { & $python -m apirouter init }
 
 本地示例关闭代理和后台对账，空池也能启动。启用实际业务前先核对网络设置，再按 [管理命令](docs/07_cli.md) 添加 Key 和用户。服务不自动读取 .env。单独指定 `python -m pytest -m live --run-live` 才会用仓库 .env 中的 OPENAI_API_KEY 做一次直连模型列表检查。根目录的手工脚本另读系统环境变量。
 
-用 `python build_release.py` 重建 `dist/APIRouter-stage2.zip`。服务器使用 `config/config.example.yaml`，默认启用代理。不要上传整个工作目录。
+服务器使用 `config/config.example.yaml`，默认启用代理。`build_release.py` 生成的 ZIP 仅供归档，禁止用来同步代码。
 
 ## 一次请求如何处理
 

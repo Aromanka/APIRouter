@@ -1,6 +1,6 @@
 # 第二阶段服务器测试
 
-当前版本 0.1.0 用于单机联调。上传 `dist/APIRouter-stage2.zip` 即可。压缩包包含源码、迁移、配置样例、systemd、Nginx、测试及说明。生产凭据由服务器单独录入。保留原有代理、域名和证书，先在回环地址验收。
+当前版本 0.1.0 用于单机联调。严格遵守 [Git 同步规则](../AGENTS.md)。已有服务器仓库在 `/root/code/APIRouter`，确认工作区干净后用 `git pull --ff-only origin main` 更新。生产凭据由服务器单独录入。保留原有代理、域名和证书，先在回环地址验收。
 
 ## 服务器实测和当前状态
 
@@ -95,10 +95,11 @@ backup:
 以下示例假设服务器上已创建专用账户 apirouter，Conda 位于 /opt/conda。先核对实际路径。新机以有权限的用户准备目录，代码只需给服务账户读权限。升级已有实例请按 [09 备份和回滚](09_deployment.md)，保留旧配置及数据库。
 
 ```bash
-sudo install -d -m 755 /opt/apirouter/app
+sudo install -d -m 755 -o "$(id -un)" -g "$(id -gn)" /opt/apirouter/app
 sudo install -d -m 700 -o apirouter -g apirouter /opt/apirouter/{config,data,secrets}
-sudo unzip -n APIRouter-stage2.zip -d /opt/apirouter/app
+git clone --branch main git@github.com:Aromanka/APIRouter.git /opt/apirouter/app
 cd /opt/apirouter/app
+git config --local pull.ff only
 conda create -n apirouter python=3.12
 conda activate apirouter
 python -m pip install .
@@ -106,7 +107,7 @@ command -v apirouter
 python -c 'import sys,sqlite3; print(sys.executable,sqlite3.sqlite_version)'
 ```
 
-在具备构建权限的环境安装包，确认服务账户能执行该环境中的命令。若部署用户对 app 无写权限，可先在可写的解压副本安装。核对 [SQLite 版本要求](03_database.md)。可在独立测试环境安装 `requirements-dev.txt` 后运行 `python -m pytest -q` 和上述基准测试。
+使用有 Git 访问权和构建权限的部署账户，确认服务账户能执行该环境中的命令。核对 [SQLite 版本要求](03_database.md)。可在独立测试环境安装 `requirements-dev.txt` 后运行 `python -m pytest -q` 和上述基准测试。
 
 ```bash
 sudo -u apirouter cp -n config/config.example.yaml /opt/apirouter/config/config.yaml
