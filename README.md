@@ -2,9 +2,9 @@
 
 **[强制 Git 同步规则](AGENTS.md)**　一次只在一端开发。开发端提交并推送，另一端用 `git pull --ff-only origin main` 拉取。禁止直接复制或覆盖两端的代码文件。
 
-私有团队的 OpenAI API 网关。团队成员用各自的 Bearer Token 调用同一个域名，管理员在 Linux 服务器上管理上游 Key。客户端可用 OpenAI SDK 或 curl。
+团队使用的 OpenAI API 网关。成员用各自的 Bearer Token 调用同一个入口，管理员在 Linux 服务器上管理上游 Key。参见[公网 IP 测试与命令速查](docs/README.md)。HTTP 测试入口明文传输 Token 和对话内容，敏感业务请使用 HTTPS。
 
-**0.1.0 已在 Linux 隔离测试环境运行。** 本地与服务器各通过 61 项离线测试。服务器网关经代理访问官方模型列表返回 HTTP 200，收到 95 个模型。测试实例只监听 127.0.0.1。满并发附加延迟仍高于目标，真实推理和生产入口尚待验收。详见 [第二阶段测试手册](docs/12_stage2.md)。
+**0.1.0 已在 Linux 测试环境运行。** 网关只监听 127.0.0.1，Nginx 提供外部入口。满并发附加延迟仍高于目标，生产入口尚待验收。详见 [第二阶段测试手册](docs/12_stage2.md)。
 
 ## Windows 本地开发
 
@@ -32,7 +32,7 @@ if (!(Test-Path .local/data/apirouter.db)) { & $python -m apirouter init }
 
 ```mermaid
 flowchart LR
-    C[团队客户端] -->|HTTPS| N[Nginx]
+    C[团队客户端] -->|测试 HTTP 或生产 HTTPS| N[Nginx]
     N -->|本机 HTTP| G[FastAPI]
     G -->|读取用户权限| Y[users.yaml]
     G <-->|凭据、状态、用量| D[(SQLite)]
