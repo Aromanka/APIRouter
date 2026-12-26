@@ -4,19 +4,24 @@ set -euo pipefail
 umask 077
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 stage="${STAGE:-$HOME/.local/share/apirouter-stage2}"
+if [[ -n "${2:-}" ]]; then
+    # CLI calls always target the same configuration as apirouter status.
+    stage="$HOME/.local/share/apirouter-stage2"
+fi
 export APIROUTER_CONFIG_DIR="$stage/config"
-cli="$stage/venv/bin/apirouter"
+runtime="${2:-${CONDA_PREFIX:-$stage/venv}}"
+cli="$runtime/bin/apirouter"
 unit=apirouter-stage2.service
 
 case "${1:-}" in
-  start)
+  start|restart)
     cd "$repo"
     test -x "$cli" && test -f "$APIROUTER_CONFIG_DIR/config.yaml" || {
       echo 'Missing test environment or config.yaml' >&2
       exit 1
     }
     # Refuse direct egress, production paths and non-loopback proxies even on config errors.
-    base="$("$stage/venv/bin/python" - "$stage" <<'PY'
+    base="$("$runtime/bin/python" - "$stage" <<'PY'
 import sys
 from pathlib import Path
 
@@ -37,10 +42,23 @@ print(sys.base_prefix)
 PY
 )"
     "$cli" status --json >/dev/null
+    if systemctl is-active --quiet "$unit"; then
+      if [[ "$1" == start ]]; then
+        echo "Stage2 already running"
+        curl -fsS --noproxy '*' --max-time 3 http://127.0.0.1:18000/health/ready
+        echo
+        exit 0
+      fi
+      systemctl stop "$unit"
+    fi
+    readonly_paths="$repo $base $stage/secrets"
+    if [[ "$runtime" != "$base" ]]; then
+      readonly_paths+=" $runtime"
+    fi
     systemd-run --unit="$unit" --collect --working-directory="$repo" \
       --setenv="APIROUTER_CONFIG_DIR=$APIROUTER_CONFIG_DIR" --setenv=PYTHONDONTWRITEBYTECODE=1 \
       -p UMask=0077 -p NoNewPrivileges=yes -p PrivateTmp=yes -p ProtectSystem=strict \
-      -p ProtectHome=tmpfs -p "BindReadOnlyPaths=$repo $base $stage/venv $stage/secrets" \
+      -p ProtectHome=tmpfs -p "BindReadOnlyPaths=$readonly_paths" \
       -p "BindPaths=$stage/config $stage/data" -p "ReadWritePaths=$stage/config $stage/data" \
       -p CapabilityBoundingSet= -p MemoryHigh=180M -p MemoryMax=256M -p MemorySwapMax=64M \
       -p LimitCORE=0 -p IPAddressDeny=any -p IPAddressAllow=localhost \
@@ -61,6 +79,9 @@ PY
     curl -fsS --noproxy '*' --max-time 3 http://127.0.0.1:18000/health/ready
     echo
     ;;
-  stop) systemctl stop "$unit" ;;
-  *) echo 'Usage: bash deploy/stage2.sh {start|status|stop}' >&2; exit 2 ;;
+  stop)
+    systemctl stop "$unit"
+    echo "Stage2 stopped"
+    ;;
+  *) echo 'Usage: bash deploy/stage2.sh {start|restart|status|stop}' >&2; exit 2 ;;
 esac

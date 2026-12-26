@@ -1,6 +1,8 @@
 import json
 import sqlite3
 import time
+from pathlib import Path
+from unittest.mock import patch
 
 import httpx
 import pytest
@@ -14,6 +16,28 @@ from apirouter.core.errors import AdminError
 from apirouter.db.engine import Store, connect, migrate
 from apirouter.services import keys, usage
 from apirouter.tasks.sync import sync
+
+
+@pytest.mark.parametrize("action", ["start", "stop", "restart"])
+def test_stage2_commands(action, monkeypatch, tmp_path):
+    runner = CliRunner()
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.setenv("APIROUTER_CONFIG_DIR", str(tmp_path / "other"))
+    with patch("apirouter.cli.main.sys") as runtime, patch("subprocess.run") as run:
+        runtime.platform = "linux"
+        runtime.prefix = str(tmp_path / "ml_env")
+        result = runner.invoke(app, [action])
+        assert isinstance(result.exception, AdminError)
+        run.assert_not_called()
+
+        root = tmp_path / ".local/share/apirouter-stage2/config"
+        monkeypatch.setenv("APIROUTER_CONFIG_DIR", str(root))
+        run.return_value.returncode = 0
+        assert runner.invoke(app, [action]).exit_code == 0
+        script = Path(__file__).resolve().parents[1] / "deploy/stage2.sh"
+        run.assert_called_once_with(["bash", str(script), action, runtime.prefix], check=False)
+        run.return_value.returncode = 1
+        assert runner.invoke(app, [action]).exit_code == 1
 
 
 @pytest.mark.parametrize(

@@ -1,5 +1,6 @@
 import asyncio
 import json
+import subprocess
 import sys
 import time
 from datetime import datetime
@@ -122,9 +123,26 @@ def status(json: bool = False):
 
 @app.command()
 def serve():
+    """Run the gateway in the foreground."""
     from ..main import serve as run
 
     run(config_dir())
+
+
+def manage_service(ctx: typer.Context):
+    """Control the local Stage 2 systemd service."""
+    script = Path(__file__).resolve().parents[3] / "deploy" / "stage2.sh"
+    if sys.platform != "linux" or not script.is_file():
+        raise AdminError("Stage 2 requires a Linux editable installation")
+    if config_dir() != (Path.home() / ".local/share/apirouter-stage2/config").resolve():
+        raise AdminError("Activate the Stage 2 environment first")
+    result = subprocess.run(["bash", str(script), ctx.info_name, sys.prefix], check=False)
+    if result.returncode:
+        raise typer.Exit(1)
+
+
+for action in ("start", "stop", "restart"):
+    app.command(action)(manage_service)
 
 
 @groups["config"].command("show")

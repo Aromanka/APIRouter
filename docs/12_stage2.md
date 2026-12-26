@@ -4,7 +4,7 @@
 
 ## 服务器实测和当前状态
 
-在 Ubuntu 22.04 x86_64 上使用现有 Conda 解释器创建独立 venv，运行 Python 3.11.15、SQLite 3.53.2。2 核、1608 MiB 内存、2 GiB 交换空间，40 GiB 系统盘剩余约 8 GiB。重启后可用内存约 694 MiB。此前 Conda 创建环境停在索引阶段，未确认 SSH 中断的根因。本次安装和压测均用 systemd 限制内存。
+当前服务和 CLI 直接使用 Conda 的 `ml_env`，日常操作见[快速测试](README.md)。以下历史数据来自切换前的独立 venv。Ubuntu 22.04 x86_64，Python 3.11.15、SQLite 3.53.2。2 核、1608 MiB 内存、2 GiB 交换空间，40 GiB 系统盘剩余约 8 GiB。重启后可用内存约 694 MiB。此前 Conda 创建环境停在索引阶段，未确认 SSH 中断的根因。安装和压测均用 systemd 限制内存。
 
 - 服务器默认测试 61 项通过，1 项真实调用跳过。Ruff、pip check、在线备份、用户配置热重载及临时服务停启通过。
 - `/health/live` 和 `/health/ready` 均为 200，匿名 `/v1/models` 返回 401。测试实例未导入真实 Key，未签发生产 Token。空池通过健康检查只表示服务和本地依赖可用。
@@ -21,20 +21,23 @@
 
 ### 已建测试环境的管理
 
-在服务器仓库根目录执行 `bash deploy/stage2.sh status` 查看状态。用 `bash deploy/stage2.sh stop` 停止测试实例。主机重启后或手动停止后，用 `bash deploy/stage2.sh start` 重新启动。该脚本仅管理名为 `apirouter-stage2` 的临时 systemd 服务，不启用开机自启，不修改主机的 Nginx。测试服务只允许回环网络，内存上限 256 MiB，单次上传上限 8 MiB。服务使用受限的 root 进程，生产部署仍按 [09 部署](09_deployment.md) 使用独立账户。
+在已有测试配置的服务器上，以下安装和配置只需做一次。Conda 只保存配置目录路径。可编辑安装使用仓库里的服务脚本，更新代码后用 `apirouter restart` 让服务加载新代码。
 
 ```bash
-export STAGE="$HOME/.local/share/apirouter-stage2"
-export APIROUTER_CONFIG_DIR="$STAGE/config"
-"$STAGE/venv/bin/apirouter" status --json
-"$STAGE/venv/bin/python" -m pytest -q
+cd /root/code/APIRouter
+conda activate ml_env
+python -m pip install --no-build-isolation -e .
+conda env config vars set -n ml_env APIROUTER_CONFIG_DIR="$HOME/.local/share/apirouter-stage2/config"
+conda deactivate
+conda activate ml_env
+apirouter status --json
 ```
 
-测试日志位于 `$STAGE/logs`，运行库在 `$STAGE/data`，主密钥独立保存在 `$STAGE/secrets`。不要将这些目录纳入源码归档。
+`apirouter start` 通过 systemd 在后台运行当前环境的网关。`apirouter stop` 只停止 `apirouter-stage2` 临时服务。服务不随主机重启自动启动，只允许回环网络，内存上限 256 MiB，单次上传上限 8 MiB。可用 `journalctl -u apirouter-stage2` 查看日志。数据库和主密钥分别保留在 `~/.local/share/apirouter-stage2/` 下的 `data` 和 `secrets` 目录。生产部署仍按 [09 部署](09_deployment.md) 使用独立账户。
 
 ### Nginx 流式测试
 
-Linux 需安装 Nginx 与 OpenSSL。用 `"$STAGE/venv/bin/python" -m pytest -qs tests/bench_sse.py` 单独执行。设置 `SSE_SECONDS=2` 可先做短测。测试从仓库模板生成仅在本机临时端口监听的独立 Nginx，用临时证书验证 TLS，经网关连接模拟上游。首个事件到达全部 100 个客户端后开始计时。每条流校验事件顺序、结束标记和数据库成功记录。
+Linux 需安装 Nginx 与 OpenSSL。在已安装 requirements-dev.txt 的环境中用 `python -m pytest -qs tests/bench_sse.py` 单独执行。设置 `SSE_SECONDS=2` 可先做短测。测试从仓库模板生成仅在本机临时端口监听的独立 Nginx，用临时证书验证 TLS，经网关连接模拟上游。首个事件到达全部 100 个客户端后开始计时。每条流校验事件顺序、结束标记和数据库成功记录。
 
 服务器实测通过。100 条流均在 1.093 秒内收到首个事件，随后同时维持 600 秒，100 次请求全部成功，上游实际接收 100 次，结束后模拟上游活跃流为 0。测试总耗时 603.25 秒。临时 Nginx 拒绝了健康路径请求（404），匿名业务请求返回 401。主机已有的 Nginx 实例没有参与测试。
 
@@ -44,7 +47,7 @@ Windows，Python 3.10.20，SQLite 3.53.4。使用指定的 ml_env 解释器，�
 
 获准的单次官方 `GET /v1/models` 在 Windows 本地直连时约 15 秒后得到网关 504。没有收到官方鉴权结果，未重试、未发起推理。测试通过临时实例在内存中读取本地 .env。生产服务只用 SQLite 中的凭据，显式配置出站代理。服务器测试不要复制本地 .env，也不要用直连测试脚本代替下述代理检查。
 
-### 低内存服务器的隔离联调
+### 其他机器可选的独立 venv 方案
 
 先看 `free -h`、`df -h .` 和现有服务资源占用。若可用内存只有数百 MiB，优先复用已经安装且 SQLite 满足要求的 Python，通过 venv 隔离依赖，避免在小机器上同时解析 Conda 的全量包索引。以下命令用于临时测试，不会启动公网服务。将 BASE_PY 替换为实际的解释器路径。
 

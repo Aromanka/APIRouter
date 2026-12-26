@@ -39,6 +39,7 @@ apirouter status
 | `usage user <NAME>` / `usage key <ID>` / `usage model <NAME>` | 对每日汇总按稳定用户 ID、Key ID 或模型过滤 |
 | `requests show <REQUEST_ID>` | 只查询 24 小时窗口内的脱敏元数据，过期按不存在处理 |
 | `status` / `version` | 服务就绪状态、数据库、代理配置、Key 分布、今日统计或程序版本。不探测上游 |
+| `start` / `stop` / `restart` | 管理 Linux 上的 Stage 2 临时 systemd 服务。使用可编辑安装并激活[测试环境](12_stage2.md)，不会改动生产服务 |
 | `config show` / `config reload` | 脱敏显示配置或重载用户文件。静态参数仍需重启 |
 | `db version` / `db upgrade` | 读取版本或停服后按顺序迁移，升级前生成备份 |
 | `db backup` / `db restore <FILE>` | 导出不含请求明细的快照或在停服后校验恢复 |
