@@ -8,7 +8,7 @@
 
 - 服务器默认测试 61 项通过，1 项真实调用跳过。Ruff、pip check、在线备份、用户配置热重载及临时服务停启通过。
 - `/health/live` 和 `/health/ready` 均为 200，匿名 `/v1/models` 返回 401。测试实例未导入真实 Key，未签发生产 Token。空池通过健康检查只表示服务和本地依赖可用。
-- 两次独立获准的模型列表 GET 均经宿主机代理返回 HTTP 403。第二次诊断识别到 `unsupported_country_region_territory`。未发起推理，没有保存真实 Key 和上游错误原文。地区拒绝无法证明 Key 有效或失效。请先核对 [官方支持地区](https://help.openai.com/en/articles/7947663-chatgpt-and-openai-api-supported-countries-and-territories)，再决定是否开展后续真实验证。
+- 早期两次模型列表请求返回 HTTP 403，第二次诊断识别到 `unsupported_country_region_territory`。Mihomo 修复后，服务器上的隔离网关经宿主机代理请求官方模型列表，官方与网关均返回 HTTP 200，共收到 95 个模型。详情见本页 Mihomo 修复后的验收记录。
 
 短请求使用下文的进程内模拟方法，100 名用户、100 把模拟 Key，每组 400 次成功、400 次上游发送，不含一次预热。测试结果不代表公网、Nginx 或真实代理延迟。
 
@@ -172,4 +172,5 @@ unset ROUTER_TOKEN
 
 - 通过正式监听端口 `127.0.0.1:7890` 发起一次无凭据的模型列表请求，得到 `CONNECT=200 upstream=401`。
 - 在服务器重跑 `tests/test_live.py`，使用故意无效的测试 Key，观察到 `Official HTTP 401` 和 `Category invalid_api_key`。测试仍以 `Gateway HTTP 502` 结束，这是网关对上游认证失败的映射。官方状态行证明这次请求已到达上游并收到响应。
-- 真实 Key 验收待执行。按本页的 live 测试步骤重跑，看到 `Official HTTP 200` 和 `GET /v1/models HTTP 200` 即表示通过。
+- 2026-12-26，基于提交 `bd1e372` 在服务器执行真实 Key 验收。隔离网关继承服务器配置中的 `127.0.0.1:7890` 代理，测试只发出一次 `GET /v1/models`。官方返回 HTTP 200，网关也返回 HTTP 200，客户端收到 95 个模型。Live 测试耗时 1.64 秒。真实 Key 经 SSH 标准输入传入内存。模型列表权限已验证，真实推理权限待验。
+- 随后重新运行服务器默认测试，61 项离线测试通过，1 项真实测试按默认设置跳过。现有回环测试服务的就绪检查正常。
