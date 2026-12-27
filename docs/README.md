@@ -1,5 +1,7 @@
 # APIRouter 使用与命令速查
 
+普通用户请阅读[用户使用手册](USER_GUIDE.md)。管理员开通新账户后，将手册与个人配置分别交付，个人 Token 只发给本人。
+
 ## 在电脑上发送一次请求
 
 无需 SSH 隧道。向管理员领取网关 Token 和服务器公网 IP。在项目根目录的 `.env` 中补充以下三项，已有配置请保留。将示例 IP 换成实际地址。
@@ -63,8 +65,11 @@ python tests/call_router.py
 
 ### 用户和 Token
 
+新用户只需执行 `apirouter users provision zhangsan`。将终端中从 `# APIRouter 用户` 到 `ROUTER_MODEL` 的配置块私发给用户。默认有效期两小时。命令已完成用户创建和 Token 签发，不用再执行下面的分步命令。已有用户需要新 Token 时使用 `tokens create`，并指定新的名称。
+
 | 命令 | 用途 |
 |---|---|
+| `apirouter users provision zhangsan` | 创建用户、签发 default Token、显示个人配置。可用 `--expires-at` 指定到期时间 |
 | `apirouter users create lab` | 创建用户并重载 |
 | `apirouter users list` | 列出用户 |
 | `apirouter users show lab` | 查看用户详情 |

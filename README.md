@@ -48,6 +48,7 @@ flowchart LR
 
 | 我要做什么 | 文档 |
 |---|---|
+| 已收到个人配置，开始使用 API | [用户使用手册](docs/USER_GUIDE.md) |
 | 在服务器录入 Key，用 Windows 测试 | [快速测试](docs/README.md) |
 | 确认范围、规模和明确推迟的功能 | [01 需求](docs/01_requirements.md) · [历次决策](docs/decisions.md) |
 | 从代码结构开始开发 | [02 架构](docs/02_architecture.md) · [11 开发计划](docs/11_development_plan.md) |

@@ -6,12 +6,13 @@
 
 ```bash
 apirouter keys add --name openai-001
-apirouter users create alice
-apirouter tokens create alice --name laptop
+apirouter users provision alice
 apirouter status
 ```
 
-第一步隐藏输入普通 Key。空名称自动编号。第二步生成稳定用户 ID 并重载 YAML。第三步显示新 Token，管理员只将这枚凭据交给 Alice。Alice 使用 [curl 示例](06_api.md) 后，通过 `apirouter usage user alice` 核对首次调用。
+Key 池已有可用 Key 时跳过第一步。在[平台地址已配置](08_configuration.md)的交互终端运行 `users provision`，为新用户签发名为 `default` 的 Token。只将输出的个人配置块和[用户手册](USER_GUIDE.md)私发给 Alice。可通过 `apirouter usage user alice` 核对首次调用。
+
+默认两小时到期。指定期限示例为 `apirouter users provision alice --expires-at "$(date -u -d '+1 day' +%FT%TZ)"`。重名会中止，已有用户请用 `tokens create`。服务离线时会提示下次启动生效，有效期仍从签发时算起。重载或签发报错时会尝试恢复原用户文件。进程异常中断后先检查 `users show` 和 `tokens list --user`。
 
 ## 命令参考
 
@@ -30,6 +31,7 @@ apirouter status
 | `accounts list` / `accounts show <ID>` | 区分人工观察值、官方用量、费用和最近同步时间 |
 | `accounts create <NAME>` / `accounts update <ID>` | 用 `--organization`、`--project`、`--grant` 和 `--amount`（USD）补录信息。`--admin-key` 隐藏输入，`--remove-admin` 取消对账。`--recover` 解除账户阻断，指定项目时只解除该项目阻断 |
 | `accounts sync [--account ID] [--date YYYY-MM-DD]` | 默认同步前一 UTC 日。无管理权限的账户跳过，返回分账户结果 |
+| `users provision <NAME> [--description TEXT] [--expires-at TIME]` | 创建用户并签发个人 Token，仅在交互终端显示配置。时间使用带时区的 ISO 8601 |
 | `users create <NAME>` / `users list` / `users show <NAME>` | 新用户生成唯一 ID，查询显示名称、说明、状态和 Token 数量 |
 | `users enable <NAME>` / `users disable <NAME>` | 修改 YAML 并通知服务重载。禁用后拒绝该用户的所有新请求 |
 | `tokens create <USER> --name NAME [--expires-at TIME]` | 生成高强度随机 Bearer Token，截止时间用带时区的 ISO 8601 表示 |

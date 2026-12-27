@@ -1,6 +1,7 @@
 import io
 import signal
 import time
+from contextlib import contextmanager
 from uuid import uuid4
 
 from filelock import FileLock, Timeout
@@ -15,9 +16,14 @@ def read_users(root):
     return Users.model_validate(parse_yaml((root / "users.yaml").read_bytes())).users
 
 
-def update_user(root, name, action, description=""):
+def user_lock(root):
+    return FileLock(str(root / "users.yaml.lock"), timeout=5)
+
+
+@contextmanager
+def _user_change(root, name, action, description):
     path = root / "users.yaml"
-    with FileLock(str(path) + ".lock", timeout=5):
+    with user_lock(root):
         data = path.read_bytes()
         Users.model_validate(parse_yaml(data))
         yaml = YAML()
@@ -35,8 +41,31 @@ def update_user(root, name, action, description=""):
         buf = io.StringIO()
         yaml.dump(doc, buf)
         output = buf.getvalue().encode()
-        Users.model_validate(parse_yaml(output))
+        validated = Users.model_validate(parse_yaml(output))
         atomic_write(path, output)
+        try:
+            yield str(validated.users[name].id)
+        except BaseException:
+            # Restore the exact file, including comments, before releasing the writer lock.
+            atomic_write(path, data)
+            # The service may already have seen the temporary user.
+            with FileLock(str(root / ".reload.lock"), timeout=5):
+                atomic_write(root / ".reload", uuid4().hex.encode())
+            raise
+
+
+def update_user(root, name, action, description=""):
+    with _user_change(root, name, action, description) as owner:
+        return owner
+
+
+def provision(root, store, name, description, expires):
+    with _user_change(root, name, "create", description) as owner:
+        # Never hold a SQLite write transaction while waiting for the service.
+        status = reload_users(root, store)
+        with store.transaction(True) as db:
+            token = issue(db, store.vault, owner, "default", expires)
+    return status, token
 
 
 class Snapshot:

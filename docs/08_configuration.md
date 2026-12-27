@@ -9,6 +9,17 @@
 | SQLite | 账户、项目、额度、凭据、健康状态、用量和资源 | 提交后新请求可见 |
 | `secrets/master.key` | 可恢复凭据加密主密钥 | 只能按受控轮换流程变更 |
 
+## 交付给用户的配置
+
+`users provision` 从管理员终端读取 `APIROUTER_PUBLIC_BASE_URL` 和 `APIROUTER_DEFAULT_MODEL`。地址必须是以 `/v1` 结尾的 HTTP 或 HTTPS 入口，不含凭据、查询参数或片段。推荐模型默认是 `gpt-4o-mini`。这两个变量只影响交付内容，不改变服务监听地址、路由或模型权限。
+
+首次配置时将示例域名换成实际入口。已有终端需要重新激活环境，无需重启网关。
+
+```bash
+conda env config vars set -n ml_env APIROUTER_PUBLIC_BASE_URL=https://api.example.com/v1 APIROUTER_DEFAULT_MODEL=gpt-4o-mini
+conda activate ml_env
+```
+
 ## config.yaml
 
 ```yaml

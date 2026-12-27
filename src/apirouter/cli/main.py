@@ -1,11 +1,14 @@
 import asyncio
 import json
+import os
+import re
 import subprocess
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
+import httpx
 import typer
 from filelock import Timeout
 from rich.console import Console
@@ -301,6 +304,47 @@ for action in ("create", "enable", "disable"):
     groups["users"].command(action)(user_action)
 
 
+@groups["users"].command("provision")
+def provision_user(name: str, description: str = "", expires_at: str | None = None):
+    """Create a new user and print a private .env handoff. Default lifetime: two hours."""
+    secret_terminal()
+    if not name.strip() or not name.isprintable():
+        raise AdminError("Enter a printable user name")
+    url = os.getenv("APIROUTER_PUBLIC_BASE_URL", "").strip().rstrip("/")
+    try:
+        base = httpx.URL(url)
+    except httpx.InvalidURL:
+        raise AdminError("Invalid APIROUTER_PUBLIC_BASE_URL") from None
+    if (
+        base.scheme not in ("http", "https")
+        or not base.host
+        or base.userinfo
+        or base.path != "/v1"
+        or base.query
+        or base.fragment
+        or not url.isprintable()
+    ):
+        raise AdminError("Set APIROUTER_PUBLIC_BASE_URL to the public gateway URL ending in /v1")
+    model = os.getenv("APIROUTER_DEFAULT_MODEL", "gpt-4o-mini")
+    if not re.fullmatch(r"[A-Za-z0-9_.:/-]+", model):
+        raise AdminError("Invalid APIROUTER_DEFAULT_MODEL")
+    try:
+        expiry = timestamp(expires_at) if expires_at is not None else int(time.time()) + 7200
+    except ValueError:
+        raise AdminError("Specify a valid ISO 8601 expiry with time zone") from None
+    if expiry is None or expiry <= time.time():
+        raise AdminError("Expiry must be in the future")
+    deadline = datetime.fromtimestamp(expiry, timezone.utc).isoformat()
+    status, token = users.provision(config_dir(), store(), name, description, expiry)
+    typer.echo(status, err=True)
+    if base.scheme == "http":
+        typer.echo("HTTP exposes the Token and request content in transit.", err=True)
+    typer.echo(
+        f"# APIRouter 用户 {name}\n# 到期时间 {deadline}\n"
+        f"ROUTER_BASE_URL={base}\nROUTER_TOKEN={token}\nROUTER_MODEL={model}"
+    )
+
+
 def list_users(name=None):
     db = store()
     counts = {
@@ -344,10 +388,11 @@ def token_list(user: str | None = None, json: bool = False):
 @groups["tokens"].command("create")
 def create_token(user: str, name: str = typer.Option(...), expires_at: str | None = None):
     secret_terminal()
-    owner = user_id(user)
     db = store()
-    with db.transaction(True) as conn:
-        token = users.issue(conn, db.vault, owner, name, timestamp(expires_at))
+    with users.user_lock(config_dir()):
+        owner = user_id(user)
+        with db.transaction(True) as conn:
+            token = users.issue(conn, db.vault, owner, name, timestamp(expires_at))
     typer.echo(token)
 
 
