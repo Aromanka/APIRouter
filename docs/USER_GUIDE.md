@@ -20,7 +20,7 @@ ROUTER_MODEL=gpt-4o-mini
 - **到期时间**默认为“永不过期”，无需定期续期。管理员仍可撤销 Token 或停用账户。如果个人配置中写明了具体时间，以该时间为准，`+00:00` 表示 UTC。有效期与上游用量、速率限制无关。
 - **Base URL** 是接口地址，通常以 `/v1` 结尾。
 - **Token** 是个人 API Key。不要转发、截图、上传到代码仓库或填入不受信任的软件。若泄露，请立即联系管理员撤销。
-- **模型**是建议值，可用性取决于账户权限。需要其他模型时可以先查询列表。
+- **`ROUTER_MODEL`** 只是客户端默认值，不限制可用模型。可修改该变量，也可在请求中直接指定其他模型 ID。
 
 使用现成软件可直接看第 2 节。使用 Python 时，将个人配置保存为脚本同目录下的 `.env` 文件，注意文件名不要带 `.txt`。已有 `.env` 时只更新这三个变量，保留其他配置。使用 Git 的项目请确认 `.env` 已被忽略。
 
@@ -36,47 +36,68 @@ ROUTER_MODEL=gpt-4o-mini
 
 若软件自动添加 `/v1`，请去掉地址末尾的 `/v1`。先发一句简短的问候。若软件要求 HTTPS，联系管理员获取受支持的入口。
 
-## 3. 用 Python 发送一次请求
+## 3. Python
 
-在脚本目录的终端中安装依赖。
-
-```bash
-python -m pip install openai python-dotenv
-```
-
-将下列代码保存为 `ask.py`。它默认发送一次对话请求，可能产生费用。想先查看模型列表时，运行 `python ask.py models`，这一步不会发起推理。
+安装依赖 `python -m pip install openai python-dotenv`，初始化客户端后按需调用。
 
 ```python
 import os
-import sys
-from pathlib import Path
-
 from dotenv import load_dotenv
 from openai import OpenAI
 
-load_dotenv(Path(__file__).with_name(".env"), interpolate=False)
+load_dotenv()
 client = OpenAI(
     base_url=os.environ["ROUTER_BASE_URL"],
     api_key=os.environ["ROUTER_TOKEN"],
     max_retries=0,
-    timeout=60,
 )
-
-if sys.argv[1:] == ["models"]:
-    for model in client.models.list().data:
-        print(model.id)
-else:
-    result = client.chat.completions.create(
-        model=os.environ["ROUTER_MODEL"],
-        messages=[{"role": "user", "content": "请用一句话介绍自己。"}],
-    )
-    print(result.choices[0].message.content)
-    print(result.usage)
 ```
 
-运行 `python ask.py`，看到回复和用量即表示调用成功。已拿到项目代码的用户也可以在仓库根目录配置 `.env`，安装 `httpx` 和 `python-dotenv` 后执行 `python tests/call_router.py`。两个脚本任选其一。系统环境变量优先于 `.env`。
+### 查看可用模型
 
-## 4. 常见问题
+```python
+for model in client.models.list():
+    print(model.id)
+```
+
+列表只包含本次选中的上游 Key 可见的模型。不同 Key 的权限可能不同，列出的模型也不一定支持对话接口。
+
+### 发送一次对话请求
+
+```python
+def ask(prompt, model=None):
+    result = client.chat.completions.create(
+        model=model or os.environ["ROUTER_MODEL"],
+        messages=[{"role": "user", "content": prompt}],
+    )
+    return result.choices[0].message.content
+
+print(ask("你好"))
+```
+
+## 4. curl（Bash）
+
+先将第 1 节的三个变量导入当前 Shell。curl 不会自动读取 `.env`。
+
+**查看可用模型**
+
+```bash
+curl -sS "$ROUTER_BASE_URL/models" \
+  -H "Authorization: Bearer $ROUTER_TOKEN"
+```
+
+**发送一次对话请求**
+
+```bash
+curl -sS "$ROUTER_BASE_URL/chat/completions" \
+  -H "Authorization: Bearer $ROUTER_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d @- <<EOF
+{"model":"$ROUTER_MODEL","messages":[{"role":"user","content":"你好"}]}
+EOF
+```
+
+## 5. 常见问题
 
 | 现象 | 建议 |
 |---|---|
