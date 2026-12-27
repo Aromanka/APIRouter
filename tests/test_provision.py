@@ -1,13 +1,14 @@
 import asyncio
 import io
 import time
+from datetime import datetime, timezone
 
 import pytest
 from dotenv import dotenv_values
 from typer.testing import CliRunner
 
 from apirouter.cli.main import app
-from apirouter.core.errors import AdminError
+from apirouter.core.errors import AdminError, Rejected
 from apirouter.services import users
 
 
@@ -23,10 +24,10 @@ def terminal(monkeypatch):
 
 
 async def test_provision_live_reload(gateway, terminal):
-    before = int(time.time())
     result = await asyncio.to_thread(run, "zhangsan", "--description", "实验组")
     assert result.exit_code == 0
     assert "Users reloaded" in result.stderr
+    assert "# 到期时间 永不过期" in result.stdout
     config = dotenv_values(stream=io.StringIO(result.stdout))
     assert config["ROUTER_BASE_URL"] == "http://192.0.2.1/v1"
     assert config["ROUTER_MODEL"] == "test-model"
@@ -38,10 +39,26 @@ async def test_provision_live_reload(gateway, terminal):
         "SELECT name, expires_at FROM downstream_tokens WHERE user_id=?", (str(user.id),)
     )
     assert row["name"] == "default"
-    assert before + 7200 <= row["expires_at"] <= int(time.time()) + 7200
+    assert row["expires_at"] is None
     response = await gateway.client.get("/v1/models", headers={"Authorization": f"Bearer {token}"})
     assert response.status_code == 200
     assert len(gateway.calls) == 1
+
+
+def test_default_token_stays_valid_until_revoked(setup, terminal):
+    result = run("long-term")
+    assert result.exit_code == 0
+    token = dotenv_values(stream=io.StringIO(result.stdout))["ROUTER_TOKEN"]
+    snapshot = users.Snapshot(setup.root)
+    future = int(time.time()) + 10 * 365 * 86400
+    with setup.db.transaction() as db:
+        owner, identifier = users.authenticate(db, snapshot, token, future)
+    assert owner == str(users.read_users(setup.root)["long-term"].id)
+    revoked = CliRunner().invoke(app, ["tokens", "revoke", str(identifier)])
+    assert revoked.exit_code == 0
+    with setup.db.transaction() as db, pytest.raises(Rejected) as exc:
+        users.authenticate(db, snapshot, token, future)
+    assert exc.value.status == 401
 
 
 def test_provision_offline_and_duplicate(setup, terminal):
@@ -49,6 +66,10 @@ def test_provision_offline_and_duplicate(setup, terminal):
     assert result.exit_code == 0
     assert "Offline" in result.stderr
     assert "2099-01-01T00:00:00+00:00" in result.stdout
+    assert "永不过期" not in result.stdout
+    owner = str(users.read_users(setup.root)["zhangsan"].id)
+    (row,) = setup.db.query("SELECT expires_at FROM downstream_tokens WHERE user_id=?", (owner,))
+    assert row["expires_at"] == datetime(2099, 1, 1, tzinfo=timezone.utc).timestamp()
     assert "# team" in (setup.root / "users.yaml").read_text()
     original = users.read_users(setup.root)
     again = run("zhangsan")

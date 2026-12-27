@@ -12,7 +12,9 @@ apirouter status
 
 Key 池已有可用 Key 时跳过第一步。在[平台地址已配置](08_configuration.md)的交互终端运行 `users provision`，为新用户签发名为 `default` 的 Token。只将输出的个人配置块和[用户手册](USER_GUIDE.md)私发给 Alice。可通过 `apirouter usage user alice` 核对首次调用。
 
-默认两小时到期。指定期限示例为 `apirouter users provision alice --expires-at "$(date -u -d '+1 day' +%FT%TZ)"`。重名会中止，已有用户请用 `tokens create`。服务离线时会提示下次启动生效，有效期仍从签发时算起。重载或签发报错时会尝试恢复原用户文件。进程异常中断后先检查 `users show` 和 `tokens list --user`。
+`users provision` 和 `tokens create` 默认签发永不过期的 Token，数据库中的 `expires_at` 为 `NULL`。需要一天有效期时，可执行 `apirouter users provision alice --expires-at "$(date -u -d '+1 day' +%FT%TZ)"`。已有 Token 的期限不变。
+
+重名会中止，已有用户请用 `tokens create`。服务离线时会提示下次启动生效。重载或签发报错时会尝试恢复原用户文件。进程异常中断后先检查 `users show` 和 `tokens list --user`。
 
 ## 命令参考
 
@@ -36,7 +38,7 @@ Key 池已有可用 Key 时跳过第一步。在[平台地址已配置](08_confi
 | `users enable <NAME>` / `users disable <NAME>` | 修改 YAML 并通知服务重载。禁用后拒绝该用户的所有新请求 |
 | `tokens create <USER> --name NAME [--expires-at TIME]` | 生成高强度随机 Bearer Token，截止时间用带时区的 ISO 8601 表示 |
 | `tokens list [--user NAME]` / `tokens show <ID>` | 列表仅含前缀。授权管理员显式 show 可重复查看有效凭据原文 |
-| `tokens revoke <ID>` / `tokens rotate <ID>` | 撤销立即影响新请求。轮换在同一事务撤销原 ID、签发新 ID，历史不变 |
+| `tokens revoke <ID>` / `tokens rotate <ID>` | 撤销立即影响新请求。轮换在同一事务撤销原 ID、签发新 ID，保留原到期时间和历史 |
 | `usage summary` / `usage today` / `usage month` | 基于日汇总显示保留期、请求量、已知 token 和未知次数。日、月按 UTC |
 | `usage user <NAME>` / `usage key <ID>` / `usage model <NAME>` | 对每日汇总按稳定用户 ID、Key ID 或模型过滤 |
 | `requests show <REQUEST_ID>` | 只查询 24 小时窗口内的脱敏元数据，过期按不存在处理 |

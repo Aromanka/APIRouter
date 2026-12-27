@@ -16,7 +16,7 @@ ROUTER_MODEL=gpt-4o-mini
 - `ROUTER_TOKEN` 填服务器签发的 `rt-` 开头的个人 Token。不要填写上游 Key 或提交 `.env`。
 - `ROUTER_MODEL` 填有权限使用的对话模型。也可通过同名环境变量设置以上三项，环境变量优先。
 
-**公网 HTTP 会明文传输 Token、问题和回复。** 有人截获 Token 后可以冒用并产生费用。仅用短期 Token 和非敏感内容测试。敏感业务使用 [HTTPS 部署](09_deployment.md)。
+**公网 HTTP 会明文传输 Token、问题和回复。** 长期 Token 一旦泄露，可能被持续冒用。建议通过 [HTTPS](09_deployment.md) 使用长期 Token，HTTP 测试时用 `--expires-at` 指定短期凭据并避免敏感内容。
 
 ```powershell
 conda activate ml_env
@@ -65,7 +65,9 @@ python tests/call_router.py
 
 ### 用户和 Token
 
-新用户只需执行 `apirouter users provision zhangsan`。将终端中从 `# APIRouter 用户` 到 `ROUTER_MODEL` 的配置块私发给用户。默认有效期两小时。命令已完成用户创建和 Token 签发，不用再执行下面的分步命令。已有用户需要新 Token 时使用 `tokens create`，并指定新的名称。
+新用户只需执行 `apirouter users provision zhangsan`。将终端中从 `# APIRouter 用户` 到 `ROUTER_MODEL` 的配置块私发给用户。新签发的 Token 默认永不过期，仍可随时撤销。需要临时访问时可指定到期时间，例如 `apirouter users provision guest --expires-at "$(date -u -d '+2 hours' +%FT%TZ)"`。
+
+已有 Token 保留原期限，轮换也会继承原期限。要给已有用户签发长期 Token，请用 `tokens create` 并指定新名称。确认用户切换后可撤销旧 Token。
 
 | 命令 | 用途 |
 |---|---|
@@ -75,7 +77,7 @@ python tests/call_router.py
 | `apirouter users show lab` | 查看用户详情 |
 | `apirouter users disable lab` | 禁止该用户发起新请求 |
 | `apirouter users enable lab` | 恢复用户 |
-| `apirouter tokens create lab --name laptop --expires-at "$(date -u -d '+2 hours' +%FT%TZ)"` | 签发两小时有效的 Token，使用服务器 Bash |
+| `apirouter tokens create lab --name laptop` | 为已有用户签发默认不过期的 Token |
 | `apirouter tokens list --user lab` | 查看 Token ID 和前缀，省略筛选项可列出全部 |
 | `apirouter tokens show 3` | 在受控终端显示有效 Token 原文 |
 | `apirouter tokens rotate 3` | 撤销旧 Token 并显示新 Token |

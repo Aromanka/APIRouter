@@ -306,7 +306,7 @@ for action in ("create", "enable", "disable"):
 
 @groups["users"].command("provision")
 def provision_user(name: str, description: str = "", expires_at: str | None = None):
-    """Create a new user and print a private .env handoff. Default lifetime: two hours."""
+    """Create a user and print private .env settings. Tokens do not expire by default."""
     secret_terminal()
     if not name.strip() or not name.isprintable():
         raise AdminError("Enter a printable user name")
@@ -329,12 +329,14 @@ def provision_user(name: str, description: str = "", expires_at: str | None = No
     if not re.fullmatch(r"[A-Za-z0-9_.:/-]+", model):
         raise AdminError("Invalid APIROUTER_DEFAULT_MODEL")
     try:
-        expiry = timestamp(expires_at) if expires_at is not None else int(time.time()) + 7200
+        expiry = timestamp(expires_at)
     except ValueError:
         raise AdminError("Specify a valid ISO 8601 expiry with time zone") from None
-    if expiry is None or expiry <= time.time():
+    if expiry is not None and expiry <= time.time():
         raise AdminError("Expiry must be in the future")
-    deadline = datetime.fromtimestamp(expiry, timezone.utc).isoformat()
+    deadline = (
+        "永不过期" if expiry is None else datetime.fromtimestamp(expiry, timezone.utc).isoformat()
+    )
     status, token = users.provision(config_dir(), store(), name, description, expiry)
     typer.echo(status, err=True)
     if base.scheme == "http":
@@ -387,6 +389,7 @@ def token_list(user: str | None = None, json: bool = False):
 
 @groups["tokens"].command("create")
 def create_token(user: str, name: str = typer.Option(...), expires_at: str | None = None):
+    """Issue a token for an existing user. Omit --expires-at for no expiration."""
     secret_terminal()
     db = store()
     with users.user_lock(config_dir()):
